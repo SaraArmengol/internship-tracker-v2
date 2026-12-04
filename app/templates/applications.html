@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}My applications · Internship Tracker{% endblock %}
+{% block content %}
+<h1>My applications</h1>
+
+<form class="filters" method="get" action="/applications">
+  <label>Status
+    <select name="status">
+      <option value="">Any status</option>
+      {% for s in statuses %}
+        <option {% if status == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Applied from
+    <input type="date" name="from" value="{{ date_from }}">
+  </label>
+  <label>to
+    <input type="date" name="to" value="{{ date_to }}">
+  </label>
+  <button type="submit">Filter</button>
+  <a href="/applications">Clear</a>
+</form>
+
+<p class="count">{{ applications|length }} applications</p>
+
+<table>
+  <thead>
+    <tr><th>Applied</th><th>Posting</th><th>Location</th><th>Interviews</th><th>Status</th></tr>
+  </thead>
+  <tbody>
+  {% for a in applications %}
+    <tr>
+      <td>{{ a.applied_on.strftime('%b %d, %Y') }}</td>
+      <td><strong>{{ a.title }}</strong><br><span class="muted">{{ a.company }}</span></td>
+      <td>{{ a.location }}</td>
+      <td>{{ a.interviews }}</td>
+      <td><span class="badge {{ a.status|lower }}">{{ a.status }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">No applications match these filters.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

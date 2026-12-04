@@ -11,9 +11,14 @@
     <strong>Internship Tracker</strong>
     <nav>
       <a href="/postings">Postings</a>
+      <a href="/applications">My applications</a>
     </nav>
   </header>
   <main>
+    <!-- messages like "Application added." -->
+    {% for message in get_flashed_messages() %}
+      <p class="flash">{{ message }}</p>
+    {% endfor %}
     {% block content %}{% endblock %}
   </main>
 </body>

@@ -36,7 +36,7 @@
 
 <table>
   <thead>
-    <tr><th>Posting</th><th>Location</th><th>Pay</th><th>Deadline</th><th>Skills</th><th>Status</th></tr>
+    <tr><th>Posting</th><th>Location</th><th>Pay</th><th>Deadline</th><th>Skills</th><th></th></tr>
   </thead>
   <tbody>
   {% for p in postings %}
@@ -54,7 +54,15 @@
       </td>
       <td class="muted">{{ p.skills or '' }}</td>
       <td>
-        {% if p.status %}<span class="badge {{ p.status|lower }}">{{ p.status }}</span>{% endif %}
+        {% if p.application_id %}
+          <!-- applied: show status -->
+          <span class="badge {{ p.status|lower }}">{{ p.status }}</span>
+        {% else %}
+          <!-- not applied: apply button -->
+          <form method="post" action="/postings/{{ p.posting_id }}/apply">
+            <button type="submit">Apply</button>
+          </form>
+        {% endif %}
       </td>
     </tr>
   {% else %}

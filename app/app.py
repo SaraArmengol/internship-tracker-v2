@@ -4,11 +4,19 @@
 # then go to http://127.0.0.1:5002
 from datetime import date
 
-from flask import Flask, redirect, render_template, request
+import pymysql
+from flask import Flask, flash, redirect, render_template, request
 
-from db import query
+from db import insert, query
 
 app = Flask(__name__)
+app.secret_key = "local-only"  # flash() needs this
+
+STATUSES = ["Applied", "Interview", "Offer", "Rejected"]
+
+# if a date filter is left empty we use these, so it means all dates
+FIRST_DAY = "2000-01-01"
+LAST_DAY = "2100-12-31"
 
 
 @app.route("/")
@@ -53,6 +61,44 @@ def postings():
     return render_template("postings.html", postings=rows, skills=skills, locations=locations,
                            today=date.today(), search=search, skill_id=skill_id,
                            location=location, not_applied=not_applied)
+
+
+@app.route("/postings/<int:posting_id>/apply", methods=["POST"])
+def apply(posting_id):
+    # apply = add a row to application
+    try:
+        insert("INSERT INTO application (posting_id) VALUES (%s)", (posting_id,))
+    except pymysql.IntegrityError:
+        # posting_id is UNIQUE so i cant apply twice
+        flash("You have already applied to this posting.")
+        return redirect("/postings")
+
+    flash("Application added.")
+    return redirect("/applications")
+
+
+@app.route("/applications")
+def applications():
+    # my applications, filter by status and dates
+    status = request.args.get("status", "")
+    date_from = request.args.get("from", "")
+    date_to = request.args.get("to", "")
+
+    rows = query("""
+        SELECT a.application_id, a.applied_on, a.status, p.title, p.location,
+               c.name AS company, COUNT(i.interview_id) AS interviews
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        LEFT JOIN interview i ON i.application_id = a.application_id
+        WHERE (%s = '' OR a.status = %s)
+          AND a.applied_on BETWEEN %s AND %s
+        GROUP BY a.application_id, p.title, p.location, c.name
+        ORDER BY a.applied_on DESC""",
+        (status, status, date_from or FIRST_DAY, date_to or LAST_DAY))
+
+    return render_template("applications.html", applications=rows, statuses=STATUSES,
+                           status=status, date_from=date_from, date_to=date_to)
 
 
 if __name__ == "__main__":

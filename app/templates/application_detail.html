@@ -49,6 +49,19 @@
       <p class="muted">No interviews yet.</p>
     {% endif %}
 
+    <!-- add interview (INSERT) -->
+    <form class="inline" method="post" action="/applications/{{ a.application_id }}/interviews">
+      <label>Next round date
+        <input type="date" name="scheduled_on" required>
+      </label>
+      <label>Type
+        <select name="interview_type">
+          {% for t in interview_types %}<option>{{ t }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit">Add interview</button>
+    </form>
+
     <!-- delete (interviews go too, CASCADE) -->
     <form method="post" action="/applications/{{ a.application_id }}/delete"
           onsubmit="return confirm('Delete this application and its interviews?');">

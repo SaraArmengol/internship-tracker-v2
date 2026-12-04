@@ -2,7 +2,7 @@
 # run from the project folder (mysql + mongodb need to be running):
 #   .venv/bin/python app/app.py
 # then go to http://127.0.0.1:5002
-from datetime import date
+from datetime import date, datetime
 
 import pymysql
 from flask import Flask, abort, flash, redirect, render_template, request
@@ -13,6 +13,7 @@ app = Flask(__name__)
 app.secret_key = "local-only"  # flash() needs this
 
 STATUSES = ["Applied", "Interview", "Offer", "Rejected"]
+INTERVIEW_TYPES = ["Phone", "Technical", "Behavioral"]
 
 # if a date filter is left empty we use these, so it means all dates
 FIRST_DAY = "2000-01-01"
@@ -129,7 +130,8 @@ def application_detail(application_id):
         ORDER BY round_number""", (application_id,))
 
     return render_template("application_detail.html", app_row=application, skills=skills,
-                           interviews=interviews, statuses=STATUSES, today=date.today())
+                           interviews=interviews, statuses=STATUSES,
+                           interview_types=INTERVIEW_TYPES, today=date.today())
 
 
 @app.route("/applications/<int:application_id>/status", methods=["POST"])
@@ -142,6 +144,41 @@ def update_status(application_id):
     change("UPDATE application SET status = %s WHERE application_id = %s",
            (new_status, application_id))
     flash("Status changed to " + new_status + ".")
+    return redirect(f"/applications/{application_id}")
+
+
+@app.route("/applications/<int:application_id>/interviews", methods=["POST"])
+def add_interview(application_id):
+    # add the next interview round
+    # first interview also changes status from Applied to Interview
+    interview_type = request.form["interview_type"]
+    if interview_type not in INTERVIEW_TYPES:
+        abort(400)
+    try:
+        scheduled_on = datetime.strptime(request.form["scheduled_on"], "%Y-%m-%d")
+    except ValueError:
+        flash("Pick a date for the interview.")
+        return redirect(f"/applications/{application_id}")
+
+    application = query_one("SELECT status FROM application WHERE application_id = %s",
+                            (application_id,))
+    if application is None:
+        abort(404)
+
+    # round = how many interviews there are already + 1
+    count = query_one("SELECT COUNT(*) AS n FROM interview WHERE application_id = %s",
+                      (application_id,))
+    round_number = count["n"] + 1
+
+    insert("""
+        INSERT INTO interview (application_id, scheduled_on, round_number, interview_type)
+        VALUES (%s, %s, %s, %s)""", (application_id, scheduled_on, round_number, interview_type))
+
+    if application["status"] == "Applied":
+        change("UPDATE application SET status = 'Interview' WHERE application_id = %s",
+               (application_id,))
+
+    flash("Round " + str(round_number) + " added.")
     return redirect(f"/applications/{application_id}")
 
 

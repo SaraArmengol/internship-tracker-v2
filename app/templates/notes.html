@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Interview notes · Internship Tracker{% endblock %}
+{% block content %}
+<h1>Interview notes</h1>
+
+<!-- a button for each tag, click one to only see those notes -->
+<p class="tags">
+  <a href="/notes" class="tag {% if tag == '' %}active{% endif %}">All</a>
+  {% for t in all_tags %}
+    <a href="/notes?tag={{ t|urlencode }}" class="tag {% if t == tag %}active{% endif %}">{{ t }}</a>
+  {% endfor %}
+</p>
+
+<p class="count">{{ notes|length }} notes{% if tag %} tagged "{{ tag }}"{% endif %}, newest first</p>
+
+{% for n in notes %}
+  <article class="note">
+    <div class="note-title">
+      <a href="/interviews/{{ n.interview_id }}/notes"><strong>{{ n.info.company }}</strong></a>
+      <span class="muted">· {{ n.info.title }} · round {{ n.info.round_number }} {{ n.info.interview_type|lower }}</span>
+      {% if n.rating %}<span class="rating">{{ n.rating }} / 5</span>{% endif %}
+    </div>
+    {% if n.questions %}<p><span class="muted">Asked:</span> {{ n.questions|join(' · ') }}</p>{% endif %}
+    {% if n.coding_problem %}<p><span class="muted">Coding problem:</span> {{ n.coding_problem.title }}</p>{% endif %}
+    {% if n.tips %}<p><span class="muted">Tip:</span> {{ n.tips }}</p>{% endif %}
+    <p class="muted small">{{ n.written_at.strftime('%b %d, %Y') }} · {{ (n.tags or [])|join(', ') }}</p>
+  </article>
+{% else %}
+  <p class="muted">No notes yet.</p>
+{% endfor %}
+{% endblock %}

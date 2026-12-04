@@ -32,7 +32,7 @@
     <h2>Interviews</h2>
     {% if interviews %}
       <table>
-        <thead><tr><th>Round</th><th>Type</th><th>Date</th></tr></thead>
+        <thead><tr><th>Round</th><th>Type</th><th>Date</th><th>Notes</th></tr></thead>
         <tbody>
         {% for i in interviews %}
           <tr>
@@ -41,6 +41,11 @@
             <td>
               {{ i.scheduled_on.strftime('%b %d, %Y') }}
               {% if i.scheduled_on >= today %}<span class="muted">(upcoming)</span>{% endif %}
+            </td>
+            <td>
+              <a href="/interviews/{{ i.interview_id }}/notes">
+                {% if i.interview_id in interviews_with_notes %}View notes{% else %}Write notes{% endif %}
+              </a>
             </td>
           </tr>
         {% endfor %}

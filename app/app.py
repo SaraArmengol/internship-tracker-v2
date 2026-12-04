@@ -4,6 +4,7 @@
 # then go to http://127.0.0.1:5002
 from datetime import date, datetime, timezone
 
+import plotly.graph_objects as go
 import pymysql
 from flask import Flask, abort, flash, redirect, render_template, request
 
@@ -22,7 +23,7 @@ LAST_DAY = "2100-12-31"
 
 @app.route("/")
 def home():
-    return redirect("/postings")
+    return redirect("/dashboard")
 
 
 @app.route("/postings")
@@ -304,6 +305,140 @@ def notes():
 
     all_tags = sorted(mongo.interview_notes.distinct("tags"))
     return render_template("notes.html", notes=notes_list, tag=tag, all_tags=all_tags)
+
+
+# colors for the 4 statuses (picked so color-blind people can still tell them apart)
+STATUS_COLORS = {"Applied": "#257de0", "Interview": "#f47230", "Offer": "#00b894", "Rejected": "#f2a600"}
+
+
+def chart_to_html(figure, height):
+    # make the chart look clean and turn it into html for the page
+    figure.update_layout(template="simple_white", height=height,
+                         margin=dict(l=10, r=10, t=30, b=30),
+                         legend=dict(orientation="h", y=1.1, traceorder="normal"))
+    # dashboard.html loads plotly itself so its not included here
+    return figure.to_html(full_html=False, include_plotlyjs=False,
+                          config={"displayModeBar": False, "responsive": True})
+
+
+@app.route("/dashboard")
+def dashboard():
+    # numbers and charts. the same filters (dates + industry) apply to everything
+    date_from = request.args.get("from", "")
+    date_to = request.args.get("to", "")
+    industry = request.args.get("industry", "")
+
+    # these go in every query below in the WHERE:
+    #   a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)
+    start = date_from or FIRST_DAY
+    end = date_to or LAST_DAY
+
+    # --- number tiles (mysql) ---
+    totals = query_one("""
+        SELECT COUNT(*) AS applications,
+               SUM(CASE WHEN a.status = 'Offer' THEN 1 ELSE 0 END) AS offers,
+               SUM(CASE WHEN a.status IN ('Interview', 'Offer') THEN 1 ELSE 0 END) AS active
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        WHERE a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)""",
+        (start, end, industry, industry))
+
+    # --- chart 1: status by industry (mysql, 3 tables, GROUP BY) ---
+    rows = query("""
+        SELECT c.industry, a.status, COUNT(*) AS total
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        WHERE a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)
+        GROUP BY c.industry, a.status
+        ORDER BY c.industry""",
+        (start, end, industry, industry))
+    figure = go.Figure()
+    for status in STATUSES:  # one bar piece per status
+        industries = []
+        totals_for_status = []
+        for row in rows:
+            if row["status"] == status:
+                industries.append(row["industry"])
+                totals_for_status.append(row["total"])
+        figure.add_trace(go.Bar(name=status, x=totals_for_status, y=industries, orientation="h",
+                                marker_color=STATUS_COLORS[status]))
+    figure.update_layout(barmode="stack", xaxis_title="Applications")
+    status_chart = chart_to_html(figure, 320)
+
+    # --- chart 2: skills the postings i applied to ask for (mysql, 5 tables) ---
+    skill_rows = query("""
+        SELECT s.name AS skill, COUNT(*) AS total
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        JOIN posting_skill ps ON ps.posting_id = p.posting_id
+        JOIN skill s ON s.skill_id = ps.skill_id
+        WHERE a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)
+        GROUP BY s.name
+        ORDER BY total DESC, s.name
+        LIMIT 8""",
+        (start, end, industry, industry))
+    figure = go.Figure(go.Bar(x=[r["total"] for r in skill_rows], y=[r["skill"] for r in skill_rows],
+                              orientation="h", marker_color="#257de0"))
+    figure.update_layout(xaxis_title="Applications", yaxis_autorange="reversed")
+    skills_chart = chart_to_html(figure, 320)
+
+    # --- table: company ranking (mysql) ---
+    ranking = query("""
+        SELECT c.name AS company, c.industry,
+               COUNT(*) AS applications,
+               SUM(CASE WHEN a.status IN ('Interview', 'Offer') THEN 1 ELSE 0 END) AS active,
+               SUM(CASE WHEN a.status = 'Offer' THEN 1 ELSE 0 END) AS offers
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        WHERE a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)
+        GROUP BY c.name, c.industry
+        ORDER BY offers DESC, active DESC, applications DESC, c.name""",
+        (start, end, industry, industry))
+
+    # --- mongodb charts: first get the applications that match the filters from mysql ---
+    matching = query("""
+        SELECT a.application_id
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        WHERE a.applied_on BETWEEN %s AND %s AND (%s = '' OR c.industry = %s)""",
+        (start, end, industry, industry))
+    ids = [row["application_id"] for row in matching]
+
+    # --- chart 3: activity per month (mongodb aggregation on activity_log) ---
+    months = list(mongo.activity_log.aggregate([
+        {"$match": {"application_id": {"$in": ids}}},
+        {"$group": {"_id": {"$dateToString": {"format": "%Y-%m", "date": "$ts"}},
+                    "events": {"$sum": 1}}},
+        {"$sort": {"_id": 1}},
+    ]))
+    figure = go.Figure(go.Bar(x=[m["_id"] for m in months], y=[m["events"] for m in months],
+                              marker_color="#257de0"))
+    figure.update_layout(xaxis_title="Month", yaxis_title="Timeline events", xaxis_type="category")
+    activity_chart = chart_to_html(figure, 300)
+
+    # --- chart 4: most common tags in my notes (mongodb aggregation) ---
+    tags = list(mongo.interview_notes.aggregate([
+        {"$match": {"application_id": {"$in": ids}}},
+        {"$unwind": "$tags"},  # one copy of the note for each tag
+        {"$group": {"_id": "$tags", "notes": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        {"$sort": {"notes": -1, "_id": 1}},
+    ]))
+    figure = go.Figure(go.Bar(x=[t["notes"] for t in tags], y=[t["_id"] for t in tags],
+                              orientation="h", marker_color="#257de0"))
+    figure.update_layout(xaxis_title="Notes", yaxis_autorange="reversed")
+    tags_chart = chart_to_html(figure, 360)
+
+    all_industries = query("SELECT DISTINCT industry FROM company ORDER BY industry")
+    return render_template("dashboard.html", date_from=date_from, date_to=date_to,
+                           industry=industry, all_industries=all_industries, totals=totals,
+                           status_chart=status_chart, skills_chart=skills_chart, ranking=ranking,
+                           activity_chart=activity_chart, tags_chart=tags_chart, tags=tags,
+                           skill_rows=skill_rows, months=months)
 
 
 if __name__ == "__main__":

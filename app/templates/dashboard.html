@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Internship Tracker{% endblock %}
+{% block content %}
+<!-- plotly draws the charts app.py made -->
+<script src="https://cdn.plot.ly/plotly-3.1.0.min.js"></script>
+
+<h1>Dashboard</h1>
+
+<!-- these filters change everything on the page -->
+<form class="filters" method="get" action="/dashboard">
+  <label>Applied from
+    <input type="date" name="from" value="{{ date_from }}">
+  </label>
+  <label>to
+    <input type="date" name="to" value="{{ date_to }}">
+  </label>
+  <label>Industry
+    <select name="industry">
+      <option value="">All industries</option>
+      {% for row in all_industries %}
+        <option {% if industry == row.industry %}selected{% endif %}>{{ row.industry }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Apply filters</button>
+  <a href="/dashboard">Clear</a>
+</form>
+
+<section class="tiles">
+  <div class="tile"><span class="tile-value">{{ totals.applications }}</span><span class="tile-label">Applications</span></div>
+  <div class="tile"><span class="tile-value">{{ totals.active or 0 }}</span><span class="tile-label">Interviewing or offer</span></div>
+  <div class="tile"><span class="tile-value">{{ totals.offers or 0 }}</span><span class="tile-label">Offers</span></div>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>Status of my applications, by industry</h2>
+    <p class="muted small">MySQL · application + posting + company</p>
+    {{ status_chart|safe }}
+  </section>
+
+  <section class="card">
+    <h2>Skills the postings I applied to ask for</h2>
+    <p class="muted small">MySQL · application + posting + company + posting_skill + skill</p>
+    {{ skills_chart|safe }}
+  </section>
+
+  <section class="card">
+    <h2>Company ranking</h2>
+    <p class="muted small">MySQL · application + posting + company, ranked by offers</p>
+    <table class="ranking">
+      <thead><tr><th>#</th><th>Company</th><th>Applied</th><th>Interviewing or offer</th><th>Offers</th></tr></thead>
+      <tbody>
+      {% for r in ranking %}
+        <tr>
+          <td class="muted">{{ loop.index }}</td>
+          <td><strong>{{ r.company }}</strong><br><span class="muted small">{{ r.industry }}</span></td>
+          <td>{{ r.applications }}</td>
+          <td>{{ r.active }}</td>
+          <td>{{ r.offers }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">No applications match these filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>My activity per month</h2>
+    <p class="muted small">MongoDB · activity_log, grouped by month</p>
+    {{ activity_chart|safe }}
+  </section>
+
+  <section class="card wide">
+    <h2>Topics in my interview notes</h2>
+    <p class="muted small">MongoDB · interview_notes, counted by tag</p>
+    {{ tags_chart|safe }}
+    <table>
+      <thead><tr><th>Tag</th><th>Notes</th><th>Average rating</th></tr></thead>
+      <tbody>
+      {% for t in tags %}
+        <tr><td>{{ t._id }}</td><td>{{ t.notes }}</td><td>{% if t.avg_rating %}{{ t.avg_rating|round(1) }}{% else %}—{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

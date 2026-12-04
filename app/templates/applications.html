@@ -32,7 +32,7 @@
   {% for a in applications %}
     <tr>
       <td>{{ a.applied_on.strftime('%b %d, %Y') }}</td>
-      <td><strong>{{ a.title }}</strong><br><span class="muted">{{ a.company }}</span></td>
+      <td><a href="/applications/{{ a.application_id }}"><strong>{{ a.title }}</strong></a><br><span class="muted">{{ a.company }}</span></td>
       <td>{{ a.location }}</td>
       <td>{{ a.interviews }}</td>
       <td><span class="badge {{ a.status|lower }}">{{ a.status }}</span></td>

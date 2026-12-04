@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set a = app_row %}
+{% block title %}{{ a.title }} · Internship Tracker{% endblock %}
+{% block content %}
+<p><a href="/applications">← My applications</a></p>
+<h1>{{ a.title }}</h1>
+<p class="muted">{{ a.company }} · {{ a.industry }} · {{ a.location }}</p>
+
+<section>
+    <h2>Details</h2>
+    <dl>
+      <dt>Status</dt><dd><span class="badge {{ a.status|lower }}">{{ a.status }}</span></dd>
+      <dt>Applied on</dt><dd>{{ a.applied_on.strftime('%b %d, %Y') }}</dd>
+      <dt>Pay</dt><dd>{% if a.salary_per_hour %}${{ a.salary_per_hour }}/h{% else %}Not listed{% endif %}</dd>
+      <dt>Deadline</dt><dd>{% if a.deadline %}{{ a.deadline.strftime('%b %d, %Y') }}{% else %}Rolling{% endif %}</dd>
+      <dt>Skills</dt><dd>{% for s in skills %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+    </dl>
+
+    <!-- change status (UPDATE) -->
+    <form class="inline" method="post" action="/applications/{{ a.application_id }}/status">
+      <label>Change status
+        <select name="status">
+          {% for s in statuses %}
+            <option {% if s == a.status %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">Save</button>
+    </form>
+
+    <h2>Interviews</h2>
+    {% if interviews %}
+      <table>
+        <thead><tr><th>Round</th><th>Type</th><th>Date</th></tr></thead>
+        <tbody>
+        {% for i in interviews %}
+          <tr>
+            <td>{{ i.round_number }}</td>
+            <td>{{ i.interview_type }}</td>
+            <td>
+              {{ i.scheduled_on.strftime('%b %d, %Y') }}
+              {% if i.scheduled_on >= today %}<span class="muted">(upcoming)</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No interviews yet.</p>
+    {% endif %}
+
+    <!-- delete (interviews go too, CASCADE) -->
+    <form method="post" action="/applications/{{ a.application_id }}/delete"
+          onsubmit="return confirm('Delete this application and its interviews?');">
+      <button type="submit" class="danger">Delete application</button>
+    </form>
+</section>
+{% endblock %}

@@ -5,9 +5,9 @@
 from datetime import date
 
 import pymysql
-from flask import Flask, flash, redirect, render_template, request
+from flask import Flask, abort, flash, redirect, render_template, request
 
-from db import insert, query
+from db import change, insert, query, query_one
 
 app = Flask(__name__)
 app.secret_key = "local-only"  # flash() needs this
@@ -67,14 +67,14 @@ def postings():
 def apply(posting_id):
     # apply = add a row to application
     try:
-        insert("INSERT INTO application (posting_id) VALUES (%s)", (posting_id,))
+        application_id = insert("INSERT INTO application (posting_id) VALUES (%s)", (posting_id,))
     except pymysql.IntegrityError:
         # posting_id is UNIQUE so i cant apply twice
         flash("You have already applied to this posting.")
         return redirect("/postings")
 
     flash("Application added.")
-    return redirect("/applications")
+    return redirect(f"/applications/{application_id}")
 
 
 @app.route("/applications")
@@ -99,6 +99,61 @@ def applications():
 
     return render_template("applications.html", applications=rows, statuses=STATUSES,
                            status=status, date_from=date_from, date_to=date_to)
+
+
+@app.route("/applications/<int:application_id>")
+def application_detail(application_id):
+    # page for one application: details, skills, interviews
+    application = query_one("""
+        SELECT a.application_id, a.applied_on, a.status, p.title, p.location,
+               p.salary_per_hour, p.deadline, c.name AS company, c.industry
+        FROM application a
+        JOIN posting p ON p.posting_id = a.posting_id
+        JOIN company c ON c.company_id = p.company_id
+        WHERE a.application_id = %s""", (application_id,))
+    if application is None:
+        abort(404)
+
+    skills = query("""
+        SELECT s.name
+        FROM application a
+        JOIN posting_skill ps ON ps.posting_id = a.posting_id
+        JOIN skill s ON s.skill_id = ps.skill_id
+        WHERE a.application_id = %s
+        ORDER BY s.name""", (application_id,))
+
+    interviews = query("""
+        SELECT interview_id, scheduled_on, round_number, interview_type
+        FROM interview
+        WHERE application_id = %s
+        ORDER BY round_number""", (application_id,))
+
+    return render_template("application_detail.html", app_row=application, skills=skills,
+                           interviews=interviews, statuses=STATUSES, today=date.today())
+
+
+@app.route("/applications/<int:application_id>/status", methods=["POST"])
+def update_status(application_id):
+    # change the status
+    new_status = request.form["status"]
+    if new_status not in STATUSES:
+        abort(400)
+
+    change("UPDATE application SET status = %s WHERE application_id = %s",
+           (new_status, application_id))
+    flash("Status changed to " + new_status + ".")
+    return redirect(f"/applications/{application_id}")
+
+
+@app.route("/applications/<int:application_id>/delete", methods=["POST"])
+def delete_application(application_id):
+    # delete an application (interviews get deleted too because of ON DELETE CASCADE)
+    deleted = change("DELETE FROM application WHERE application_id = %s", (application_id,))
+    if deleted == 0:
+        abort(404)
+
+    flash("Application deleted.")
+    return redirect("/applications")
 
 
 if __name__ == "__main__":

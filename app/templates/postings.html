@@ -3,6 +3,35 @@
 {% block content %}
 <h1>Internship postings</h1>
 
+<!-- filters. the choices go in the url when you press Filter -->
+<form class="filters" method="get" action="/postings">
+  <label>Search
+    <input type="search" name="q" value="{{ search }}" placeholder="Title or company">
+  </label>
+  <label>Skill
+    <select name="skill">
+      <option value="">Any skill</option>
+      {% for s in skills %}
+        <option value="{{ s.skill_id }}" {% if skill_id == s.skill_id|string %}selected{% endif %}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Location
+    <select name="location">
+      <option value="">Anywhere</option>
+      {% for l in locations %}
+        <option {% if location == l.location %}selected{% endif %}>{{ l.location }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="checkbox">
+    <input type="checkbox" name="not_applied" value="yes" {% if not_applied %}checked{% endif %}>
+    Only ones I haven't applied to
+  </label>
+  <button type="submit">Filter</button>
+  <a href="/postings">Clear</a>
+</form>
+
 <p class="count">{{ postings|length }} postings</p>
 
 <table>
@@ -28,6 +57,8 @@
         {% if p.status %}<span class="badge {{ p.status|lower }}">{{ p.status }}</span>{% endif %}
       </td>
     </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">No postings match these filters.</td></tr>
   {% endfor %}
   </tbody>
 </table>

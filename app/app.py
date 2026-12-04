@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pymysql
 from flask import Flask, abort, flash, redirect, render_template, request
 
-from db import change, insert, query, query_one
+from db import change, insert, log_event, mongo, query, query_one
 
 app = Flask(__name__)
 app.secret_key = "local-only"  # flash() needs this
@@ -74,6 +74,7 @@ def apply(posting_id):
         flash("You have already applied to this posting.")
         return redirect("/postings")
 
+    log_event(application_id, {"type": "applied"})  # first event on the timeline
     flash("Application added.")
     return redirect(f"/applications/{application_id}")
 
@@ -129,8 +130,11 @@ def application_detail(application_id):
         WHERE application_id = %s
         ORDER BY round_number""", (application_id,))
 
+    # timeline from mongodb, newest first
+    timeline = mongo.activity_log.find({"application_id": application_id}).sort("ts", -1)
+
     return render_template("application_detail.html", app_row=application, skills=skills,
-                           interviews=interviews, statuses=STATUSES,
+                           interviews=interviews, timeline=list(timeline), statuses=STATUSES,
                            interview_types=INTERVIEW_TYPES, today=date.today())
 
 
@@ -141,9 +145,16 @@ def update_status(application_id):
     if new_status not in STATUSES:
         abort(400)
 
-    change("UPDATE application SET status = %s WHERE application_id = %s",
-           (new_status, application_id))
-    flash("Status changed to " + new_status + ".")
+    old = query_one("SELECT status FROM application WHERE application_id = %s", (application_id,))
+    if old is None:
+        abort(404)
+
+    # only save it if it actually changed
+    if old["status"] != new_status:
+        change("UPDATE application SET status = %s WHERE application_id = %s",
+               (new_status, application_id))
+        log_event(application_id, {"type": "status_change", "from": old["status"], "to": new_status})
+        flash("Status changed to " + new_status + ".")
     return redirect(f"/applications/{application_id}")
 
 
@@ -170,13 +181,17 @@ def add_interview(application_id):
                       (application_id,))
     round_number = count["n"] + 1
 
-    insert("""
+    interview_id = insert("""
         INSERT INTO interview (application_id, scheduled_on, round_number, interview_type)
         VALUES (%s, %s, %s, %s)""", (application_id, scheduled_on, round_number, interview_type))
+    log_event(application_id, {"type": "interview_scheduled", "interview_id": interview_id,
+                               "round": round_number, "interview_type": interview_type,
+                               "scheduled_on": scheduled_on})
 
     if application["status"] == "Applied":
         change("UPDATE application SET status = 'Interview' WHERE application_id = %s",
                (application_id,))
+        log_event(application_id, {"type": "status_change", "from": "Applied", "to": "Interview"})
 
     flash("Round " + str(round_number) + " added.")
     return redirect(f"/applications/{application_id}")
@@ -185,10 +200,12 @@ def add_interview(application_id):
 @app.route("/applications/<int:application_id>/delete", methods=["POST"])
 def delete_application(application_id):
     # delete an application (interviews get deleted too because of ON DELETE CASCADE)
+    # and its timeline in mongodb, so both databases match
     deleted = change("DELETE FROM application WHERE application_id = %s", (application_id,))
     if deleted == 0:
         abort(404)
 
+    mongo.activity_log.delete_many({"application_id": application_id})
     flash("Application deleted.")
     return redirect("/applications")
 

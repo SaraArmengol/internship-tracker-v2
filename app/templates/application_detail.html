@@ -6,7 +6,8 @@
 <h1>{{ a.title }}</h1>
 <p class="muted">{{ a.company }} · {{ a.industry }} · {{ a.location }}</p>
 
-<section>
+<div class="columns">
+  <section>
     <h2>Details</h2>
     <dl>
       <dt>Status</dt><dd><span class="badge {{ a.status|lower }}">{{ a.status }}</span></dd>
@@ -16,7 +17,7 @@
       <dt>Skills</dt><dd>{% for s in skills %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
     </dl>
 
-    <!-- change status (UPDATE) -->
+    <!-- change status (UPDATE + event in mongodb) -->
     <form class="inline" method="post" action="/applications/{{ a.application_id }}/status">
       <label>Change status
         <select name="status">
@@ -49,7 +50,7 @@
       <p class="muted">No interviews yet.</p>
     {% endif %}
 
-    <!-- add interview (INSERT) -->
+    <!-- add interview (INSERT + event in mongodb) -->
     <form class="inline" method="post" action="/applications/{{ a.application_id }}/interviews">
       <label>Next round date
         <input type="date" name="scheduled_on" required>
@@ -62,10 +63,39 @@
       <button type="submit">Add interview</button>
     </form>
 
-    <!-- delete (interviews go too, CASCADE) -->
+    <!-- delete (interviews go too, CASCADE) + timeline in mongodb -->
     <form method="post" action="/applications/{{ a.application_id }}/delete"
-          onsubmit="return confirm('Delete this application and its interviews?');">
+          onsubmit="return confirm('Delete this application, its interviews and its timeline?');">
       <button type="submit" class="danger">Delete application</button>
     </form>
-</section>
+  </section>
+
+  <section>
+    <h2>Timeline <span class="muted small">from MongoDB</span></h2>
+    <ol class="timeline">
+      {% for e in timeline %}
+        <li>
+          <time>{{ e.ts.strftime('%b %d, %Y') }}</time>
+          {% if e.type == "applied" %}
+            Applied
+          {% elif e.type == "status_change" %}
+            Status changed from {{ e["from"] }} to {{ e["to"] }}
+          {% elif e.type == "interview_scheduled" %}
+            Round {{ e.round }} {{ e.interview_type|lower }} interview scheduled for {{ e.scheduled_on.strftime('%b %d') }}
+          {% elif e.type == "note_added" %}
+            Interview notes written
+          {% elif e.type == "note_updated" %}
+            Interview notes updated
+          {% elif e.type == "follow_up" %}
+            Followed up by {{ e.channel }}
+          {% else %}
+            {{ e.type }}
+          {% endif %}
+        </li>
+      {% else %}
+        <li class="muted">No events yet.</li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
 {% endblock %}

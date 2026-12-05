@@ -10,6 +10,9 @@ This is a step-by-step rebuild of my first version
 (https://github.com/SaraArmengol/internship-tracker), which I built over several days
 with Claude. I rebuilt it in small steps by myself so I understand each part and push every commit by myself.
 
+I also used ChatGPT to walk me through the project. I attached my project files so it would keep
+my existing schema, names and sample data and explain them, instead of changing them.
+
 ## Software needed
 
 - Python 3.13
